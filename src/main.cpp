@@ -1,112 +1,110 @@
 #include <Arduino.h>
-#include "virtualHomee.hpp"
-#include <SoftwareSerial.h>
+#include <virtualHomee.hpp>
+#include <virtualHomee/homee_defines.h>
+#include "mhz19b.hpp"
 
-#if defined(ESP32)
-#include <WiFi.h>
-#elif defined(ESP8266)
-#include <ESP8266WiFi.h>
+#if defined(ESP8266)
+#include <SoftwareSerial.h>
+SoftwareSerial sensor(D2, D1);
+#elif defined(ESP32)
+HardwareSerial sensor(2);
 #endif
 
-virtualHomee vhih;
-nodeAttributes* co2;
-nodeAttributes* temperature;
-SoftwareSerial co2Serial(D2, D1);
+#ifndef pSSID
+#define pSSID ""
+#endif
+#ifndef pWLANPASSWORD
+#define pWLANPASSWORD ""
+#endif
+
+namespace {
+mhz19b::Poller poller;
+virtualHomee* hub = nullptr;
+nodeAttributes* co2 = nullptr;
+nodeAttributes* temperature = nullptr;
+bool running = false;
+bool hasReading = false;
+
+void addSensor() {
+    // MAC-Adresse erst nach der WLAN-Initialisierung abfragen.
+    static virtualHomee homee;
+    hub = &homee;
+    auto* device = new node(10, CANodeProfileCO2Sensor, "CO2 Sensor");
+    co2 = device->AddAttributes(new nodeAttributes(CAAttributeTypeCO2Level));
+    co2->setMinimumValue(0);
+    co2->setMaximumValue(mhz19b::maxPpm);
+    co2->setUnit("ppm");
+    temperature = device->AddAttributes(new nodeAttributes(CAAttributeTypeTemperature));
+    temperature->setMinimumValue(-40);
+    temperature->setMaximumValue(60);
+    temperature->setUnit("°C");
+    hub->addNode(device);
+}
+
+void publish(const mhz19b::Reading& value) {
+    Serial.printf("CO2: %u ppm, Sensor: %d °C\n", unsigned(value.ppm), value.temperature);
+    co2->setCurrentValue(value.ppm);
+    temperature->setCurrentValue(value.temperature);
+    hasReading = true;
+    if (running) {
+        hub->updateAttribute(co2);
+        hub->updateAttribute(temperature);
+    }
+}
+
+void pollSensor(uint32_t now) {
+    if (poller.expire(now)) {
+        Serial.println("Keine gültige Sensorantwort innerhalb von 2 s.");
+    }
+    if (poller.start(now)) {
+        // Alte Bytes gehören nicht zur neuen Anfrage.
+        for (int n = sensor.available(); n > 0; --n) sensor.read();
+        sensor.write(mhz19b::request, sizeof(mhz19b::request));
+    }
+    mhz19b::Reading value;
+    for (int n = sensor.available(); n > 0; --n) {
+        int byteRead = sensor.read();
+        if (byteRead >= 0 && poller.receive(uint8_t(byteRead), value)) publish(value);
+    }
+}
+} // namespace
 
 void setup() {
-  co2Serial.begin(9600);
-  Serial.begin(115200);
-
-  WiFi.begin(pSSID, pWLANPASSWORD);
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-  }
-  Serial.println("");
-  Serial.println("WiFi connected.");
-  Serial.println("IP address: ");
-  Serial.println(WiFi.localIP());
-
-  node* mhz19b = new node(10, 3002, "CO2 Sensor");
-  co2 = mhz19b->AddAttributes(new nodeAttributes(20));
-  co2->setMinimumValue(400);
-  co2->setMaximumValue(5000);
-  co2->setEditable(0);
-  co2->setUnit("ppm");
-
-  temperature = mhz19b->AddAttributes(new nodeAttributes(5));
-  temperature->setMinimumValue(-40);
-  temperature->setMaximumValue(60);
-  temperature->setEditable(0);
-  temperature->setUnit("°C");
-
-  vhih.addNode(mhz19b);
-  vhih.start();
-}
-
-byte getCheckSum(byte *packet) {
-  byte i;
-  byte checksum = 0;
-  for (i = 1; i < 8; i++) {
-    checksum += packet[i];
-  }
-  checksum = 0xff - checksum;
-  checksum += 1;
-  return checksum;
-}
-
-bool readSensor(int *ppm, int *temperature){
-  byte cmd[9] = {0xFF,0x01,0x86,0x00,0x00,0x00,0x00,0x00,0x79};
-  byte response[9]; 
-  co2Serial.write(cmd, 9);
-  memset(response, 0, 9);
-  unsigned long waitMillis = millis();
-  while (co2Serial.available() == 0) {
-    yield();
-    if(millis() - waitMillis > 2000)
-    {
-      Serial.println("Keine Antwort vom Sensor erhalten");
-      return false;
+    Serial.begin(115200);
+#if defined(ESP32)
+    sensor.begin(9600, SERIAL_8N1, D2, D1);
+#else
+    sensor.begin(9600);
+#endif
+    if (sizeof(pSSID) == 1) {
+        Serial.println("WLAN nicht konfiguriert. Bitte wlan.ini anlegen und neu bauen.");
+        return;
     }
-  }
-  co2Serial.readBytes(response, 9);
-  byte check = getCheckSum(response);
-  
-  if (response[8] != check) {
-    Serial.println("Fehler in der Übertragung!");
-    return false;
-  }
- 
-  *ppm = (static_cast<unsigned int>(response[2]) << 8) + response[3];
-  unsigned int mhzRespTemp = (unsigned int)response[4];
-  *temperature = mhzRespTemp - 40;
-  return true;
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(pSSID, pWLANPASSWORD);
+    addSensor();
+    Serial.println("MH-Z19B wärmt auf. Erste Abfrage nach 3 Minuten.");
 }
-
-unsigned long previousMillis = 0;
-const long interval = 60000; 
 
 void loop() {
-  unsigned long currentMillis = millis();
-  if (currentMillis - previousMillis >= interval) {
-    previousMillis = currentMillis;
-
-    int ppm = 0;
-    int temp = 0;
-
-    if(readSensor(&ppm, &temp))
-    {
-      Serial.print("PPM: ");
-      Serial.print(ppm);
-      Serial.print(" Temperature: ");
-      Serial.println(temp);
-      
-      co2->setCurrentValue(ppm);
-      temperature->setCurrentValue(temp);
-
-      vhih.updateAttribute(co2);
-      vhih.updateAttribute(temperature);
+    if (hub == nullptr) {
+        delay(1000);
+        return;
     }
-  }
-  yield();
+    const bool online = WiFi.status() == WL_CONNECTED;
+    if (!online && running) {
+        hub->stop();
+        running = false;
+    }
+    pollSensor(millis());
+    // Erst mit echten Messwerten für homee sichtbar werden.
+    if (online && hasReading && !running) {
+        hub->start();
+        running = true;
+        Serial.print("homee bereit unter ");
+        Serial.println(WiFi.localIP());
+    }
+    delay(1);
 }

@@ -1,0 +1,38 @@
+name: homee-Bibliothek aktualisieren
+on:
+  schedule:
+    - cron: '17 6 * * 3'
+  workflow_dispatch:
+
+permissions: {}
+jobs:
+  update:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Letztes stabiles GitHub-Release vergleichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/DanielKnoop/homee-api-esp32/releases/latest --jq .tag_name)
+          python3 tools/update_homee.py "$tag"
+      - id: pr
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          title: homee-api-esp32 aktualisieren
+          commit-message: homee-api-esp32 aktualisieren
+          branch: bot/update-homee
+          add-paths: platformio.ini
+          body: Bitte das neue stabile Release und die Ergebnisse der beiden Board-Builds prüfen.
+      - if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref bot/update-homee
