@@ -4,25 +4,52 @@
 
 Ein MH-Z19B liefert CO₂ in ppm und die interne Sensortemperatur in °C.
 Der Mikrocontroller stellt beide Werte mit
-[homee-api-esp32](https://github.com/DanielKnoop/homee-api-esp32/releases)
+[homee-api-esp32](https://registry.platformio.org/libraries/danielknoop/homee-api-esp32)
 als virtuellen homee bereit. Die interne Temperatur ist ein Hilfswert
 und kann von der Raumtemperatur abweichen.
 
 ## Anschlüsse
 
-Die Pinbelegung entspricht dem bisherigen Beispiel. TX und RX werden gekreuzt.
+![Schaltplan: Vin an 5 V, GND an GND, TX des Sensors an D2, RX des Sensors an D1](docs/verdrahtung.svg)
+
+Der Plan zeigt die Signale, nicht die Lage der Pins. Maßgeblich ist die
+Beschriftung von Sensor und Board. TX und RX werden gekreuzt. Vor dem
+Verdrahten das Board vom USB-Anschluss trennen.
 
 | PlatformIO-Umgebung | Board | Sensor TX → Board RX | Sensor RX ← Board TX | Schnittstelle |
 |---|---|---|---|---|
 | `nodemcuv2` | NodeMCU ESP8266 | D2 / GPIO 4 | D1 / GPIO 5 | SoftwareSerial |
 | `wemos_d1_mini32` | WEMOS D1 mini ESP32 | D2 / GPIO 21 | D1 / GPIO 22 | UART2 |
 
-Sensor und Board benötigen eine gemeinsame Masse. Die Versorgung und die
-UART-Pegel richten sich nach dem [MH-Z19B-Datenblatt von Winsen](https://www.winsen-sensor.com/d/files/infrared-gas-sensor/ndir-co2-sensor/mh-z19b-co2-manual%28ver1_6%29.pdf).
+Der Sensor braucht 4,5 bis 5,5 V an Vin, der 3,3-V-Ausgang des Boards reicht
+nicht aus. Beim NodeMCU heißt der 5-V-Pin je nach Ausführung VIN oder VU. Im
+Zweifel vor dem Anschließen nachmessen. Die Datenleitungen arbeiten mit 3,3 V
+und werden direkt verbunden. Sensor und Board benötigen eine gemeinsame Masse.
+Weitere Angaben stehen im [MH-Z19B-Datenblatt von Winsen](https://www.winsen-sensor.com/d/files/infrared-gas-sensor/ndir-co2-sensor/mh-z19b-co2-manual%28ver1_6%29.pdf).
 Die UART läuft mit 9600 Baud und 8N1. Das Beispiel ist für die Variante
 bis 5000 ppm ausgelegt. Für einen anderen Messbereich `maxPpm` in
 [include/mhz19b.hpp](include/mhz19b.hpp) anpassen. Das ändert die Prüfung
 und Anzeige, der Messbereich des Sensors selbst bleibt unverändert.
+
+## Bibliothek über PlatformIO
+
+Das Beispiel bezieht homee-api-esp32 als Paket aus der
+[PlatformIO Registry](https://registry.platformio.org/libraries/danielknoop/homee-api-esp32).
+Der Eintrag steht bereits in der [platformio.ini](platformio.ini):
+
+```ini
+lib_deps =
+    danielknoop/homee-api-esp32@0.4.1
+```
+
+Beim ersten Build lädt PlatformIO die Bibliothek und die passenden
+Abhängigkeiten für ESP32 oder ESP8266 automatisch. Ein manueller Download ist
+nicht nötig. Für ein eigenes Projekt denselben Eintrag in die Umgebung des
+Boards übernehmen und im Code `#include <virtualHomee.hpp>` verwenden.
+
+Die Version ist fest eingetragen, damit Builds reproduzierbar bleiben. Für ein
+Update die Versionsnummer in der `platformio.ini` ändern und neu bauen. Mit
+`@^0.4.1` installiert PlatformIO auch neuere kompatible Versionen.
 
 ## Inbetriebnahme
 
@@ -70,8 +97,8 @@ Antworten, Zeitüberschreitungen und den Überlauf von `millis()`.
 Die [CI](https://github.com/DanielKnoop/homee-co2-sensor/actions) baut beide
 Boards mit dem [gemeinsamen Workflow](https://github.com/DanielKnoop/ci-workflows)
 und prüft den Code mit Cppcheck. Dependabot prüft GitHub Actions wöchentlich.
-Mittwochs prüft ein eigener Workflow das neueste stabile GitHub-Release von
-homee-api-esp32 und schlägt neue Versionen per Pull Request vor.
+Mittwochs prüft ein eigener Workflow die neueste Version von
+homee-api-esp32 in der PlatformIO Registry und schlägt neue Versionen per Pull Request vor.
 
 ## Lizenz
 

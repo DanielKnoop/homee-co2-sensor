@@ -18,12 +18,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Letztes stabiles GitHub-Release vergleichen
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Paketversion in der PlatformIO Registry vergleichen
         run: |
-          tag=$(gh api repos/DanielKnoop/homee-api-esp32/releases/latest --jq .tag_name)
-          python3 tools/update_homee.py "$tag"
+          version=$(curl -fsS --retry 2 --max-time 60 https://api.registry.platformio.org/v3/packages/danielknoop/library/homee-api-esp32 | jq -r .version.name)
+          python3 tools/update_homee.py "$version"
       - id: pr
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
@@ -31,7 +29,7 @@ jobs:
           commit-message: homee-api-esp32 aktualisieren
           branch: bot/update-homee
           add-paths: platformio.ini
-          body: Bitte das neue stabile Release und die Ergebnisse der beiden Board-Builds prüfen.
+          body: Bitte die neue Paketversion und die Ergebnisse der beiden Board-Builds prüfen.
       - if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
         env:
           GH_TOKEN: ${{ github.token }}

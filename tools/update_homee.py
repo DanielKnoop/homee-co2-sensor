@@ -1,22 +1,22 @@
-"""Nur den Tag der homee-Bibliothek auf ein neueres stabiles Release setzen."""
+"""Nur die Version der homee-Bibliothek auf ein neueres stabiles Paket setzen."""
 import re
 import sys
 from pathlib import Path
 
-URL = "https://github.com/DanielKnoop/homee-api-esp32.git#"
+PACKAGE = "danielknoop/homee-api-esp32@"
 
 
-def version(tag):
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
-        raise ValueError(f"Unerwarteter Release-Tag: {tag!r}")
-    return tuple(map(int, tag[1:].split(".")))
+def version(text):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", text):
+        raise ValueError(f"Unerwartete Paketversion: {text!r}")
+    return tuple(map(int, text.split(".")))
 
 
 def update(config, latest):
-    current, = re.findall(re.escape(URL) + r"(\S+)", config)
+    current, = re.findall(re.escape(PACKAGE) + r"(\S+)", config)
     if version(latest) <= version(current):
         return config
-    return config.replace(URL + current, URL + latest)
+    return config.replace(PACKAGE + current, PACKAGE + latest)
 
 
 if __name__ == "__main__":
