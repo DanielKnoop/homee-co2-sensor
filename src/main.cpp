@@ -65,8 +65,8 @@ bool hasReading = false;  // Gab es schon einen gültigen Messwert?
 
 // Legt ein Gerät (Node) mit zwei Messwerten (Attributen) an.
 void addSensor() {
-    // Erst hier erzeugen, weil die homee-ID aus der MAC-Adresse entsteht und
-    // diese erst nach der WLAN-Initialisierung verfügbar ist.
+    // Erst hier erzeugen, weil ohne WLAN-Konfiguration kein virtueller homee nötig
+    // ist. Die homee-ID ist die MAC-Adresse des Boards.
     static virtualHomee homee;
     hub = &homee;
 

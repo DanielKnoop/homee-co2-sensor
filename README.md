@@ -39,7 +39,7 @@ Der Eintrag steht bereits in der [platformio.ini](platformio.ini):
 
 ```ini
 lib_deps =
-    danielknoop/homee-api-esp32@0.4.1
+    danielknoop/homee-api-esp32@0.5.0
 ```
 
 Beim ersten Build lädt PlatformIO die Bibliothek und die passenden
@@ -49,7 +49,7 @@ Boards übernehmen und im Code `#include <virtualHomee.hpp>` verwenden.
 
 Die Version ist fest eingetragen, damit Builds reproduzierbar bleiben. Für ein
 Update die Versionsnummer in der `platformio.ini` ändern und neu bauen. Mit
-`@^0.4.1` installiert PlatformIO auch neuere kompatible Versionen.
+`@^0.5.0` installiert PlatformIO auch neuere kompatible Versionen.
 
 ## Inbetriebnahme
 
